@@ -75,11 +75,7 @@ def prepare_test_script(node1, node2):
 # runtests 2024-09-18
 NODE1="{node1}"; NODE2="{node2}"
 ASTROOT=/usr/share/SAPHanaSR-tester/json/angi-ScaleUp
-SECNCAS="standby_secn_node kill_secn_indexserver kill_secn_inst kill_secn_node kill_secn_pacemakerd"
-PRIMCAS="block_sr standby_prim_node kill_prim_indexserver kill_prim_inst kill_prim_node free_log_area"
-BOTHCAS="block_manual_takeover maintenance_cluster_turn_hana maintenance_with_standby_nodes maintenance_cluster_hana_running split_brain_prio nop"
-TCASES="flup $SECNCAS free_log_area $PRIMCAS $BOTHCAS free_log_area"
-for TEST in $TCASES; do
+for TEST in $*; do
 	echo "#### run test: $TEST ####"
 	SAPHanaSR-testCluster --testFile $ASTROOT/$TEST.json --remoteNodes $NODE1 $NODE2 --defaultsFile $ASTROOT/defaults.json --logFile $TEST.log --properties ../properties.json --dumpFailures \
 		--jsonOut $TEST.json
@@ -91,9 +87,18 @@ done
     assert_script_run("chmod +x /root/test/runtests")
     assert_script_run("cat /root/test/runtests")
 
-def run_tests():
+def run_tests(node1):
+    tests = ["flup", "standby_secn_node", "kill_secn_indexserver", "kill_secn_inst", "kill_secn_node", "kill_secn_pacemakerd", "free_log_area",
+             "block_sr", "standby_prim_node", "kill_prim_indexserver", "kill_prim_inst", "kill_prim_node", "free_log_area",
+             "block_manual_takeover", "maintenance_cluster_turn_hana", "maintenance_with_standby_nodes", "maintenance_cluster_hana_running", "split_brain_prio nop", "free_log_area"]
+    tests = ["nop", "kill_secn_inst", "kill_secn_indexserver", "standby_secn_node", "kill_secn_pacemakerd", "stop_hana_resource", "maintenance_secn_crmreport", "maintenance_prim_crmreport",
+             "maintenance_secn_supportconfig", "maintenance_prim_supportconfig", "maintenance_cluster_hana_running", "restart_cluster_hana_running", "restart_cluster", "stop_prim_inst",
+             "kill_prim_inst", "kill_prim_indexserver", "standby_prim_node", "maintenance_with_standby_nodes", "kill_prim_ipaddr", "kill_prim_pacemakerd", "kill_prim_saphostexec",
+             "kill_prim_xsengine", "kill_secn_nameserver", "kill_secn_node", "kill_prim_node", "maintenance_cluster_turn_hana", "restart_cluster_turn_hana", "block_sr"]
     assert_script_run("cd /root/test")
-    assert_script_run("./runtests 2>&1 | tee SAPHanaSR-tester.log", 3600)
+    for t in tests:
+        assert_script_run(f"./runtests {t} 2>&1 | tee SAPHanaSR-tester.log", 3600)
+        script_run(f"""timeout 60 ssh root@{node1} 'crm_mon -R -r -n -1 ; SAPHanaSR-showAttr'""", 90)
     assert_script_run("cd")
 
 def results():
@@ -166,7 +171,7 @@ def run(self):
 
         prepare_hanasr_tester(nodes)
         prepare_test_script(nodes[0], nodes[1])
-        run_tests()
+        run_tests(nodes[0])
         results()
 
     barrier_wait("HANASR_TESTER_DONE")
