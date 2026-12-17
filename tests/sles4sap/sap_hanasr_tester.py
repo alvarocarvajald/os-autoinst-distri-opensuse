@@ -87,6 +87,18 @@ echo "#### end test: $TEST ####"
     assert_script_run("chmod +x /root/test/runtests")
     assert_script_run("cat /root/test/runtests")
 
+    extra_tests_artifacts = [
+            { "path": "/usr/bin", "file": "sct_test_register_former_prim" },
+            { "path": "/usr/share/SAPHanaSR-tester/json/angi-ScaleUp", "file": "kill_prim_inst_manual_register.json" }
+            ]
+    for i in extra_tests_artifacts:
+        local_file = f"{i['path']}/{i['file']}"
+        assert_script_run(f"curl -v -o {local_file} {autoinst_url()}/data/sles4sap/SAPHanaSR-tester/{i['file']}")
+        perm = "x"
+        if (local_file.endswith(".json")):
+            perm = "r"
+        assert_script_run(f"chmod +{perm} {local_file}")
+
 def run_tests(node1):
     tests = ["flup", "standby_secn_node", "kill_secn_indexserver", "kill_secn_inst", "kill_secn_node", "kill_secn_pacemakerd", "free_log_area",
              "block_sr", "standby_prim_node", "kill_prim_indexserver", "kill_prim_inst", "kill_prim_node", "free_log_area",
@@ -95,6 +107,8 @@ def run_tests(node1):
              "maintenance_secn_supportconfig", "maintenance_prim_supportconfig", "maintenance_cluster_hana_running", "restart_cluster_hana_running", "restart_cluster", "stop_prim_inst",
              "kill_prim_inst", "kill_prim_indexserver", "standby_prim_node", "maintenance_with_standby_nodes", "kill_prim_ipaddr", "kill_prim_pacemakerd", "kill_prim_saphostexec",
              "kill_prim_xsengine", "kill_secn_nameserver", "kill_secn_node", "kill_prim_node", "maintenance_cluster_turn_hana", "restart_cluster_turn_hana", "block_sr", "stop_hana_resource"]
+    # Affected: kill_prim_inst kill_prim_indexserver kill_prim_node kill_prim_pacemakerd block_prim_node_network freeze_prim_fs_fencing split_brain_prio
+    tests = ["nop", "kill_prim_inst_manual_register", "nop", "kill_prim_inst_manual_register", "nop"]
     assert_script_run("cd /root/test")
     for i in range(len(tests)):
         assert_script_run(f"./runtests {tests[i]} {i} 2>&1 | tee -a SAPHanaSR-tester.log", 3600)

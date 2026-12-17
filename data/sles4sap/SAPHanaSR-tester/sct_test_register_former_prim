@@ -1,0 +1,52 @@
+#!/bin/bash
+#
+# sct_test_register_former_prim - manually register former primary as new secondary (AUTOMATED_REGISTER=false)
+#
+# (c) 2026 SUSE LLC
+# Author: F.Herschel, L.Pinne.
+# GNU General Public License v2. No warranty.
+# http://www.gnu.org/licenses/gpl.html
+#
+# - check that the cluster did the takeover (sHost is the current primary)
+# - register the stopped former primary as secondary of the new primary
+# - cleanup mst-resource to let the cluster start the new secondary
+#
+# expected outcome: cluster running, SAP HANA instances running, SR roles exchanged
+#
+set -u
+src=${BASH_SOURCE[0]}
+full_path=$(readlink -f "$src")
+dir_path=$(dirname "$full_path")
+source /usr/lib/SAPHanaSR-tester/sct_test_lib
+source .test_properties
+
+# pHost and sHost are the roles at the beginning of the test
+formerPrimary="$pHost"
+newPrimary="$sHost"
+
+currPrimary=$(sctl_get_curr_prim "$newPrimary")
+if [[ "$currPrimary" != "$newPrimary" ]]; then
+    echo "ERROR: current primary is '$currPrimary', expected '$newPrimary'"
+    exit 1
+fi
+
+# shellcheck disable=SC2029
+cloneState=$(ssh "${proxyUser}@${newPrimary}" "sudo -u root $G_CMD_SHOWATTR --format=tester" | awk -F'=' '$0 ~ node".clone_state" { print $2 }' node="$formerPrimary")
+cloneState="${cloneState//\"/}"
+
+vhostNewPrim=$(sctl_get_vhost "$newPrimary" "$newPrimary")
+if [[ -z "$vhostNewPrim" ]]; then
+    vhostNewPrim="$newPrimary"
+fi
+siteFormerPrim=$(sctl_get_site "$newPrimary" "$formerPrimary")
+echo "formerPrimary=$formerPrimary ($siteFormerPrim), newPrimary=$newPrimary vhostNewPrim=$vhostNewPrim"
+
+echo "==== Register $formerPrimary as secondary of $vhostNewPrim ===="
+if ! sctl_run_hdbnsutil "$formerPrimary" "$sidadm" "-sr_register --remoteHost=$vhostNewPrim --remoteInstance=$instNr --name=$siteFormerPrim --replicationMode=$srMode --operationMode=$opMode"; then
+    echo "ERROR: sr_register on $formerPrimary failed"
+    exit 1
+fi
+
+echo "==== Cleanup $mstResource ===="
+sctl_run_crm "$newPrimary" "resource cleanup $mstResource"
+sctl_run_cs_wf_idle "$newPrimary" "-s 2"
